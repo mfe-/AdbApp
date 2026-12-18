@@ -20,7 +20,7 @@ Publishing rejects codes that do not exceed the versions on existing tracks.
 
 ### Release configuration
 
-Use a GitHub OIDC identity with subject `repo:mfe-@3492683/AdbApp@325836145:ref:refs/heads/main`
+Use a GitHub OIDC identity with subject `repo:mfe-@3492683/AdbApp@325836145:environment:store-signing`
 and read access to the release secrets. Set the repository Actions variables
 `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_KEYVAULT_NAME`, `VERSION_CODE_OFFSET`
 and `ANDROID_KEY_ALIAS`. The following variables hold secret **names** only.

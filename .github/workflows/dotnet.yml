@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - ci/adbapp-play
 
 permissions:
   contents: read
@@ -50,7 +51,8 @@ jobs:
   google_play:
     name: Sign Android bundle / publish internal test
     needs: android
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/adbapp-play')
+    environment: store-signing
     runs-on: ubuntu-latest
     concurrency:
       group: adbapp-google-play-internal
@@ -96,7 +98,9 @@ jobs:
           allow-no-subscriptions: true
       - name: Retrieve upload key and Google credentials
         shell: pwsh
-        run: ./scripts/Get-AndroidSigningMaterial.ps1 -Destination "$env:RUNNER_TEMP/adbapp-signing"
+        run: |
+          $skipGoogle = $env:GITHUB_REF -ne 'refs/heads/main'
+          ./scripts/Get-AndroidSigningMaterial.ps1 -Destination "$env:RUNNER_TEMP/adbapp-signing" -SkipGoogleCredentials:$skipGoogle
       - name: Build signed Android App Bundle
         shell: pwsh
         run: |
@@ -116,6 +120,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Android App Bundle signature verification failed.' }
       # This repository is public. Do not expose internal builds as public artifacts.
       - name: Release to Google Play internal testers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           $bundle = @(Get-ChildItem "$env:RUNNER_TEMP/adbapp-bundle" -Filter '*-Signed.aab')
