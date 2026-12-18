@@ -18,23 +18,6 @@ The display version is the UTC build date followed by the run and attempt, for e
 `261218.1.1`. Recheck the offset against Play before resetting the workflow counter.
 Publishing rejects codes that do not exceed the versions on existing tracks.
 
-### Release configuration
-
-Restrict the GitHub environment `store-signing` to the `main` branch.
-Use a GitHub OIDC identity with subject `repo:mfe-@3492683/AdbApp@325836145:environment:store-signing`
-and read access to the release secrets. Set the repository Actions variables
-`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_KEYVAULT_NAME`, `VERSION_CODE_OFFSET`
-and `ANDROID_KEY_ALIAS`. The following variables hold secret **names** only.
-
-| Variable | Key Vault secret contents |
-| --- | --- |
-| `ANDROID_KEYSTORE_SECRET_NAME` | Base64-encoded existing upload keystore |
-| `ANDROID_STORE_PASSWORD_SECRET_NAME` | Keystore password |
-| `ANDROID_KEY_PASSWORD_SECRET_NAME` | Private key password |
-| `GOOGLE_PLAY_CREDENTIALS_SECRET_NAME` | Google service-account JSON with AdbApp read and testing release permissions |
-
-## Hints
-
 If compiling from source, you propably want to set a lower android api level in `AdbApp.Android/Properties/AndroidManifest.xml` like
 
 `<uses-sdk android:minSdkVersion="yourlevel" android:targetSdkVersion="yourlevel" />`
