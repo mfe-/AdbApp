@@ -1,18 +1,9 @@
 # .NET MAUI Android
 # Build, sign, and publish a .NET MAUI Android package.
 
-trigger:
- - none 
-#  branches:
-#    include:
-#    - main
-#    - releases/*
-#  paths:
-#    include:
-#    - docs
-#    exclude:
-#    - azure-pipelines-changelog.yml
-#    - azure-pipelines.yml
+# Production is manual. GitHub Actions validates PRs and releases main to internal testing.
+trigger: none
+pr: none
 
 pool:
   vmImage: 'windows-latest'
@@ -116,6 +107,7 @@ steps:
     artifactName: 'release'
 
 - task: GooglePlayRelease@4
+  condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
   displayName: 'Release bundle'
   inputs:
     serviceEndpoint: 'googleplayconsole'
