@@ -338,3 +338,10 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
+
+# Local Android signing material
+*.keystore
+*.jks
+store-password.txt
+key-password.txt
+google-play-service-account.json

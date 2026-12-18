@@ -22,8 +22,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
-    <JavaSdkDirectory>$(HOME)/.local/jdk-21</JavaSdkDirectory>
-    <AndroidSdkDirectory>$(HOME)/.android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and '$(JAVA_HOME)' == '' and Exists('$(HOME)/.local/jdk-21')">$(HOME)/.local/jdk-21</JavaSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' == '' and Exists('$(HOME)/.android-sdk')">$(HOME)/.android-sdk</AndroidSdkDirectory>
   </PropertyGroup>
 
   <ItemGroup>

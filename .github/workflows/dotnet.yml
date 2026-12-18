@@ -1,0 +1,137 @@
+name: AdbApp Android
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android MAUI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+
+      - name: Install Android MAUI workload
+        run: dotnet workload install maui-android
+
+      - name: Restore Android MAUI target
+        run: dotnet restore AdbApp/AdbApp.csproj -p:TargetFramework=net10.0-android
+
+      - name: Build Android MAUI target
+        run: dotnet build AdbApp/AdbApp.csproj --no-restore --framework net10.0-android --verbosity minimal
+
+  google_play:
+    name: Sign Android bundle / publish internal test
+    needs: android
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: adbapp-google-play-internal
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_KEYVAULT_NAME: ${{ vars.AZURE_KEYVAULT_NAME }}
+      ANDROID_KEYSTORE_SECRET_NAME: ${{ vars.ANDROID_KEYSTORE_SECRET_NAME }}
+      ANDROID_STORE_PASSWORD_SECRET_NAME: ${{ vars.ANDROID_STORE_PASSWORD_SECRET_NAME }}
+      ANDROID_KEY_PASSWORD_SECRET_NAME: ${{ vars.ANDROID_KEY_PASSWORD_SECRET_NAME }}
+      VERSION_CODE_OFFSET: ${{ vars.VERSION_CODE_OFFSET }}
+      ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+      GOOGLE_PLAY_CREDENTIALS_SECRET_NAME: ${{ vars.GOOGLE_PLAY_CREDENTIALS_SECRET_NAME }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android SDK and MAUI workload
+        shell: pwsh
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet workload install maui-android
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Sign in to Azure with GitHub OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Retrieve upload key and Google credentials
+        shell: pwsh
+        run: ./scripts/Get-AndroidSigningMaterial.ps1 -Destination "$env:RUNNER_TEMP/adbapp-signing"
+      - name: Build signed Android App Bundle
+        shell: pwsh
+        run: |
+          $version = ./scripts/Get-AppVersion.ps1 -BaseOffset $env:VERSION_CODE_OFFSET `
+            -BuildId $env:GITHUB_RUN_NUMBER -Attempt $env:GITHUB_RUN_ATTEMPT
+          Write-Host "Building AdbApp $($version.DisplayVersion) (code $($version.VersionCode))"
+          "ADBAPP_VERSION_CODE=$($version.VersionCode)" >> $env:GITHUB_ENV
+          ./scripts/Publish-AndroidBundle.ps1 -SigningDirectory "$env:RUNNER_TEMP/adbapp-signing" `
+            -KeyAlias $env:ANDROID_KEY_ALIAS -VersionCode $version.VersionCode -DisplayVersion $version.DisplayVersion `
+            -OutputDirectory "$env:RUNNER_TEMP/adbapp-bundle"
+      - name: Verify Android App Bundle signature
+        shell: pwsh
+        run: |
+          $bundle = @(Get-ChildItem "$env:RUNNER_TEMP/adbapp-bundle" -Filter '*-Signed.aab')
+          if ($bundle.Count -ne 1) { throw "Expected one signed AAB, found $($bundle.Count)." }
+          jarsigner -verify $bundle[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Android App Bundle signature verification failed.' }
+      # This repository is public. Do not expose internal builds as public artifacts.
+      - name: Release to Google Play internal testers
+        shell: pwsh
+        run: |
+          $bundle = @(Get-ChildItem "$env:RUNNER_TEMP/adbapp-bundle" -Filter '*-Signed.aab')
+          if ($bundle.Count -ne 1) { throw "Expected one signed AAB, found $($bundle.Count)." }
+          ./scripts/Publish-GooglePlay.ps1 -BundlePath $bundle[0].FullName -ExpectedVersionCode $env:ADBAPP_VERSION_CODE `
+            -ServiceAccountPath "$env:RUNNER_TEMP/adbapp-signing/google-play-service-account.json"
+      - name: Remove temporary signing material
+        if: always()
+        shell: pwsh
+        run: |
+          $temporaryRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+          $signingDirectory = [IO.Path]::GetFullPath((Join-Path $temporaryRoot 'adbapp-signing'))
+          if ([IO.Path]::GetDirectoryName($signingDirectory) -ne $temporaryRoot) {
+            throw 'Signing cleanup path must be a direct child of RUNNER_TEMP.'
+          }
+          # Fixed child of RUNNER_TEMP; never delete an environment-provided directory itself.
+          if (Test-Path -LiteralPath $signingDirectory) {
+            Remove-Item -LiteralPath $signingDirectory -Recurse -Force
+          }
