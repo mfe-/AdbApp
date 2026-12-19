@@ -1,8 +1,9 @@
 using AdbApp.Maui;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.Windows.Input;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Windows.Input;
 
 namespace AdbApp.Maui.ViewModels;
 
@@ -107,7 +108,7 @@ public class AdbPageViewModel : ViewModelBase
     {
         try
         {
-            return JsonSerializer.Deserialize<List<string>>(Preferences.Default.Get(HistoryKey, "[]")) ?? [];
+            return JsonSerializer.Deserialize(Preferences.Default.Get(HistoryKey, "[]"), ShellHistoryJsonContext.Default.ListString) ?? [];
         }
         catch (JsonException)
         {
@@ -125,7 +126,7 @@ public class AdbPageViewModel : ViewModelBase
             commandHistory.RemoveRange(HistoryLimit, commandHistory.Count - HistoryLimit);
         }
 
-        Preferences.Default.Set(HistoryKey, JsonSerializer.Serialize(commandHistory));
+        Preferences.Default.Set(HistoryKey, JsonSerializer.Serialize(commandHistory, ShellHistoryJsonContext.Default.ListString));
         RefreshSuggestions();
     }
 
@@ -241,4 +242,9 @@ public class AdbPageViewModel : ViewModelBase
     {
         OutputCount = Output.Count;
     }
+}
+
+[JsonSerializable(typeof(List<string>))]
+internal partial class ShellHistoryJsonContext : JsonSerializerContext
+{
 }
