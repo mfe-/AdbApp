@@ -28,16 +28,38 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
-            <Button Grid.Column="0"
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+            <Button Grid.Row="1" Grid.Column="0"
                     Text="Run"
                     Command="{Binding GetAdbCommand}"
                     CommandParameter="{Binding Command}" />
-            <Entry Grid.Column="1"
+            <Entry x:Name="CommandEntry" Grid.Row="1" Grid.Column="1"
                    Text="{Binding Command, Mode=TwoWay}"
                    ReturnType="Go"
                    ReturnCommand="{Binding GetAdbCommand}"
                    ReturnCommandParameter="{Binding Command}" />
+            <VerticalStackLayout Grid.ColumnSpan="2"
+                                 BindableLayout.ItemsSource="{Binding Suggestions}"
+                                 IsVisible="False"
+                                 Spacing="2">
+                <VerticalStackLayout.Triggers>
+                    <MultiTrigger TargetType="VerticalStackLayout">
+                        <MultiTrigger.Conditions>
+                            <BindingCondition Binding="{Binding Source={x:Reference CommandEntry}, Path=IsFocused}" Value="True" />
+                            <BindingCondition Binding="{Binding HasSuggestions}" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter Property="IsVisible" Value="True" />
+                    </MultiTrigger>
+                </VerticalStackLayout.Triggers>
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate>
+                        <Button Text="{Binding .}"
+                                LineBreakMode="TailTruncation"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type ContentPage}}, Path=BindingContext.SelectSuggestionCommand}"
+                                CommandParameter="{Binding .}" />
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
         </Grid>
 
         <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">

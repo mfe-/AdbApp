@@ -1,12 +1,27 @@
 using AdbApp.Maui;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Input;
 
 namespace AdbApp.Maui.ViewModels;
 
 public class AdbPageViewModel : ViewModelBase
 {
+    private const string HistoryKey = "ShellCommandHistory";
+    private const int HistoryLimit = 30;
+    private const int SuggestionLimit = 3;
+    private static readonly string[] Presets =
+    [
+        "logcat -d *:W",
+        "getprop",
+        "ls -la",
+        "pwd",
+        "id"
+    ];
+
+    private readonly List<string> commandHistory;
     private readonly IAdbService adbService;
     private readonly IClipBoardService clipBoardService;
 
@@ -20,6 +35,15 @@ public class AdbPageViewModel : ViewModelBase
     {
         Title = "adb shell";
         command = Preferences.Default.Get(nameof(Command), "logcat - D *:W");
+
+        commandHistory = LoadCommandHistory();
+        SelectSuggestionCommand = new Command<string>(suggestion =>
+        {
+            if (suggestion is not null)
+            {
+                Command = suggestion;
+            }
+        });
 
         this.adbService = adbService;
         this.clipBoardService = clipBoardService;
@@ -57,8 +81,59 @@ public class AdbPageViewModel : ViewModelBase
             {
                 Preferences.Default.Set(nameof(Command), command);
                 GetAdbCommand.ChangeCanExecute();
+                RefreshSuggestions();
             }
         }
+    }
+
+    public IReadOnlyList<string> Suggestions
+    {
+        get
+        {
+            string prefix = Command?.Trim() ?? string.Empty;
+            return commandHistory.Concat(Presets)
+                .Distinct(StringComparer.Ordinal)
+                .Where(candidate => candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                                    && !string.Equals(candidate, prefix, StringComparison.Ordinal))
+                .Take(SuggestionLimit)
+                .ToArray();
+        }
+    }
+
+    public bool HasSuggestions => Suggestions.Count > 0;
+
+    public ICommand SelectSuggestionCommand { get; }
+
+    private static List<string> LoadCommandHistory()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(Preferences.Default.Get(HistoryKey, "[]"), ShellHistoryJsonContext.Default.ListString) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private void RememberCommand(string submittedCommand)
+    {
+        string entry = submittedCommand.Trim();
+        commandHistory.Remove(entry);
+        commandHistory.Insert(0, entry);
+        if (commandHistory.Count > HistoryLimit)
+        {
+            commandHistory.RemoveRange(HistoryLimit, commandHistory.Count - HistoryLimit);
+        }
+
+        Preferences.Default.Set(HistoryKey, JsonSerializer.Serialize(commandHistory, ShellHistoryJsonContext.Default.ListString));
+        RefreshSuggestions();
+    }
+
+    private void RefreshSuggestions()
+    {
+        OnPropertyChanged(nameof(Suggestions));
+        OnPropertyChanged(nameof(HasSuggestions));
     }
 
     public string Filter
@@ -127,6 +202,7 @@ public class AdbPageViewModel : ViewModelBase
         CommandStatus = "Running";
         try
         {
+            RememberCommand(param);
             AddOutputLine(param);
             int? exitCode = await adbService.GetAdbOutputAsync(param, AddOutputLine);
             CommandStatus = exitCode switch
@@ -166,4 +242,9 @@ public class AdbPageViewModel : ViewModelBase
     {
         OutputCount = Output.Count;
     }
+}
+
+[JsonSerializable(typeof(List<string>))]
+internal partial class ShellHistoryJsonContext : JsonSerializerContext
+{
 }
