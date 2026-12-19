@@ -21,6 +21,11 @@
     <AndroidManifest>..\AdbApp.Android\Properties\AndroidManifest.xml</AndroidManifest>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' == 'net10.0-android'">
+    <AndroidLinkTool>r8</AndroidLinkTool>
+    <AndroidR8ObfuscationMode>private-members</AndroidR8ObfuscationMode>
+  </PropertyGroup>
+
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and '$(JAVA_HOME)' == '' and Exists('$(HOME)/.local/jdk-21')">$(HOME)/.local/jdk-21</JavaSdkDirectory>
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' == '' and Exists('$(HOME)/.android-sdk')">$(HOME)/.android-sdk</AndroidSdkDirectory>
