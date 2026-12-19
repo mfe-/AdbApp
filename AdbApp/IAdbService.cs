@@ -2,7 +2,8 @@ namespace AdbApp.Maui;
 
 public interface IAdbService
 {
-    Task<IList<string>> GetAdbOutputAsync(string param, Action<string>? callback = null);
+    // Returns the exit code, or null if output was stopped.
+    Task<int?> GetAdbOutputAsync(string param, Action<string>? callback = null);
 
     void StopAdbOutputAsync();
 }

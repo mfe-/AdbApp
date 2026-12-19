@@ -9,18 +9,19 @@ public class AdbService : IAdbService
     private const int BufferSize = 128;
     private CancellationTokenSource? cancellationTokenSource;
 
-    public async Task<IList<string>> GetAdbOutputAsync(string param, Action<string>? callback = null)
+    public async Task<int?> GetAdbOutputAsync(string param, Action<string>? callback = null)
     {
         if (string.IsNullOrWhiteSpace(param))
         {
             throw new ArgumentException(nameof(param));
         }
 
-        using (cancellationTokenSource = new CancellationTokenSource())
+        using var cancellation = new CancellationTokenSource();
+        cancellationTokenSource = cancellation;
+        try
         {
             string[] commandParameter = param.Split(" ", StringSplitOptions.RemoveEmptyEntries);
 
-            List<string> logs = new();
             string workingDir = SysProp.GetProp("user.dir");
             using var processBuilder = new ProcessBuilder();
 
@@ -32,21 +33,34 @@ public class AdbService : IAdbService
             processBuilder.RedirectErrorStream(true);
             processBuilder.Command(commandParameter);
 
-            using var process = processBuilder.Start();
-            if (process is not null)
+            using var process = processBuilder.Start()
+                ?? throw new InvalidOperationException("Could not start the command.");
+            try
             {
                 using BufferedReader bufferedInputReader = new(new InputStreamReader(process.InputStream));
-                await ReadStreamAsync(bufferedInputReader, logs, cancellationTokenSource.Token, callback);
+                await ReadStreamAsync(bufferedInputReader, cancellation, callback);
+                cancellation.Token.ThrowIfCancellationRequested();
+
+                return await Task.Run(process.WaitFor).WaitAsync(cancellation.Token);
+            }
+            finally
+            {
                 process.Destroy();
             }
-
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
             cancellationTokenSource = null;
-            return logs;
         }
     }
 
-    private async Task ReadStreamAsync(Reader bufferedReader, IList<string> logs, CancellationToken cancellationToken, Action<string>? callback = null)
+    private static async Task ReadStreamAsync(Reader bufferedReader, CancellationTokenSource cancellation, Action<string>? callback)
     {
+        var cancellationToken = cancellation.Token;
         char[] buffer = new char[BufferSize];
         int readAmountChars;
         System.Text.StringBuilder stringBuilder = new(buffer.Length * 2);
@@ -58,7 +72,7 @@ public class AdbService : IAdbService
             if (completedTask != readAsyncTask)
             {
                 readAmountChars = 0;
-                cancellationTokenSource?.Cancel();
+                cancellation.Cancel();
             }
             else
             {
@@ -76,7 +90,6 @@ public class AdbService : IAdbService
                 {
                     string line = stringBuilder.ToString();
                     callback?.Invoke(line);
-                    logs.Add(line);
                     stringBuilder.Clear();
                 }
             }
