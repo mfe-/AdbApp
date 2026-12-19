@@ -30,14 +30,17 @@
 
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <Button Grid.Column="0"
-                    Text="fire command"
+                    Text="Run"
                     Command="{Binding GetAdbCommand}"
                     CommandParameter="{Binding Command}" />
             <Entry Grid.Column="1"
-                   Text="{Binding Command, Mode=TwoWay}" />
+                   Text="{Binding Command, Mode=TwoWay}"
+                   ReturnType="Go"
+                   ReturnCommand="{Binding GetAdbCommand}"
+                   ReturnCommandParameter="{Binding Command}" />
         </Grid>
 
-        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
             <Button Grid.Column="0"
                     Text="Cancel"
                     Command="{Binding CancelCommand}" />
@@ -45,6 +48,9 @@
                     Text="Clear"
                     Command="{Binding ClearCommand}" />
             <Label Grid.Column="2"
+                   Text="{Binding CommandStatus}"
+                   VerticalTextAlignment="Center" />
+            <Label Grid.Column="3"
                    VerticalTextAlignment="Center"
                    HorizontalTextAlignment="End"
                    Text="{Binding OutputCount, StringFormat='Entries {0}'}" />

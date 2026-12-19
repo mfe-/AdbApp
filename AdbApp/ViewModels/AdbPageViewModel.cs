@@ -9,11 +9,11 @@ public class AdbPageViewModel : ViewModelBase
 {
     private readonly IAdbService adbService;
     private readonly IClipBoardService clipBoardService;
-    private readonly SemaphoreSlim semaphoreSlim = new(1, 1);
 
     private string command;
     private string filter = string.Empty;
     private bool processingAdbOutput;
+    private string commandStatus = string.Empty;
     private int outputCount;
 
     public AdbPageViewModel(IAdbService adbService, IClipBoardService clipBoardService)
@@ -27,8 +27,8 @@ public class AdbPageViewModel : ViewModelBase
         Output = new ObservableCollection<string>();
         Output.CollectionChanged += OnOutputCollectionChanged;
 
-        GetAdbCommand = new Command<string>(async p => await OnGetAdbCommandAsync(p));
-        CancelCommand = new Command(OnCancelCommand);
+        GetAdbCommand = new Command<string>(OnGetAdbCommandAsync, CanRun);
+        CancelCommand = new Command(adbService.StopAdbOutputAsync, () => ProcessingAdbOutput);
         ClearCommand = new Command(OnClearCommand);
         CopyCommand = new Command<string>(async text => await OnCopyAsync(text));
     }
@@ -56,6 +56,7 @@ public class AdbPageViewModel : ViewModelBase
             if (SetProperty(ref command, value))
             {
                 Preferences.Default.Set(nameof(Command), command);
+                GetAdbCommand.ChangeCanExecute();
             }
         }
     }
@@ -75,7 +76,20 @@ public class AdbPageViewModel : ViewModelBase
     public bool ProcessingAdbOutput
     {
         get => processingAdbOutput;
-        set => SetProperty(ref processingAdbOutput, value);
+        private set
+        {
+            if (SetProperty(ref processingAdbOutput, value))
+            {
+                GetAdbCommand.ChangeCanExecute();
+                CancelCommand.ChangeCanExecute();
+            }
+        }
+    }
+
+    public string CommandStatus
+    {
+        get => commandStatus;
+        private set => SetProperty(ref commandStatus, value);
     }
 
     public int OutputCount
@@ -84,9 +98,9 @@ public class AdbPageViewModel : ViewModelBase
         set => SetProperty(ref outputCount, value);
     }
 
-    public ICommand GetAdbCommand { get; }
+    public Command<string> GetAdbCommand { get; }
     public ICommand ClearCommand { get; }
-    public ICommand CancelCommand { get; }
+    public Command CancelCommand { get; }
     public ICommand CopyCommand { get; }
 
     private async Task OnCopyAsync(string? text)
@@ -99,34 +113,37 @@ public class AdbPageViewModel : ViewModelBase
         await clipBoardService.SetTextAsync(text);
     }
 
-    private async Task OnGetAdbCommandAsync(string? param)
+    private bool CanRun(string? commandText) =>
+        !ProcessingAdbOutput && !string.IsNullOrWhiteSpace(commandText);
+
+    private async void OnGetAdbCommandAsync(string? param)
     {
-        if (string.IsNullOrWhiteSpace(param))
+        if (!CanRun(param) || param is null)
         {
             return;
         }
 
+        ProcessingAdbOutput = true;
+        CommandStatus = "Running";
         try
         {
-            await semaphoreSlim.WaitAsync();
-            ProcessingAdbOutput = true;
-            adbService.StopAdbOutputAsync();
             AddOutputLine(param);
-            _ = await adbService.GetAdbOutputAsync(param, AddOutputLine);
+            int? exitCode = await adbService.GetAdbOutputAsync(param, AddOutputLine);
+            CommandStatus = exitCode switch
+            {
+                null => "Stopped",
+                0 => "Completed",
+                _ => $"Failed (exit code {exitCode})"
+            };
         }
         catch (Exception ex)
         {
-            MainThread.BeginInvokeOnMainThread(() =>
-            {
-                Output.Clear();
-                Output.Add(ex.ToString());
-                OnPropertyChanged(nameof(FilterOutput));
-            });
+            AddOutputLine(ex.Message);
+            CommandStatus = "Failed";
         }
         finally
         {
             ProcessingAdbOutput = false;
-            semaphoreSlim.Release();
         }
     }
 
@@ -134,12 +151,6 @@ public class AdbPageViewModel : ViewModelBase
     {
         Output.Clear();
         OnPropertyChanged(nameof(FilterOutput));
-    }
-
-    private void OnCancelCommand()
-    {
-        adbService.StopAdbOutputAsync();
-        ProcessingAdbOutput = false;
     }
 
     private void AddOutputLine(string line)
