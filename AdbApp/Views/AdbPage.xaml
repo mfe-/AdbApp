@@ -29,17 +29,16 @@
         </CollectionView>
 
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-            <Button Grid.Column="0"
+            <Button Grid.Row="1" Grid.Column="0"
                     Text="Run"
                     Command="{Binding GetAdbCommand}"
                     CommandParameter="{Binding Command}" />
-            <Entry x:Name="CommandEntry" Grid.Column="1"
+            <Entry x:Name="CommandEntry" Grid.Row="1" Grid.Column="1"
                    Text="{Binding Command, Mode=TwoWay}"
                    ReturnType="Go"
                    ReturnCommand="{Binding GetAdbCommand}"
                    ReturnCommandParameter="{Binding Command}" />
-            <VerticalStackLayout Grid.Row="1"
-                                 Grid.ColumnSpan="2"
+            <VerticalStackLayout Grid.ColumnSpan="2"
                                  BindableLayout.ItemsSource="{Binding Suggestions}"
                                  IsVisible="False"
                                  Spacing="2">
