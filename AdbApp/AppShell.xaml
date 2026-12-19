@@ -3,7 +3,8 @@
     x:Class="AdbApp.Maui.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:views="clr-namespace:AdbApp.Maui.Views">
+    xmlns:views="clr-namespace:AdbApp.Maui.Views"
+    FlyoutBackgroundColor="{AppThemeBinding Light=White, Dark=#1C1C1C}">
 
     <FlyoutItem Title="adb shell" Route="AdbPage">
         <ShellContent ContentTemplate="{DataTemplate views:AdbPage}" />
